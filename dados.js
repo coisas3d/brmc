@@ -256,7 +256,10 @@ window.DADOS = (function () {
     pagador_espera: ['{alvo} chegou primeiro, mas é o pagador: vai esperar a turma toda!', 'Senta aí, {alvo}! Pagador só passa com todo mundo junto!', 'Pagador adiantado, {alvo}? Agora espera os Roias!'],
     esperando_pagador: ['Todo mundo na cancela esperando o pagador {alvo}!', 'Cadê o {alvo}? A carteira dele que paga o pedágio!', 'Anda, {alvo}! O moto clube inteiro tá parado te esperando!'],
     pedagio_pago: ['Pedágio pago! Valeu, {alvo}! Bora, Black Rock!', 'Cancela aberta! Obrigado pelo patrocínio, {alvo}!', 'Todos juntos! Passa a turma, {alvo} pagou!'],
-    fantasma: ['Seu fantasma tá na frente, {alvo}! Até ele é mais rápido!', 'Olha o fantasma do {alvo}! Que medo!']
+    fantasma: ['Seu fantasma tá na frente, {alvo}! Até ele é mais rápido!', 'Olha o fantasma do {alvo}! Que medo!'],
+    policia: ['SIRENE! A polícia saiu atrás do {alvo}! Corre ou encosta?', 'Eita, {alvo}! Passou voando no radar e a viatura tá na tua cola!', 'Giroflex ligado atrás do {alvo}! Isso não vai acabar bem!', '{alvo}, a polícia tá vindo! Eu não conheço esse cara, seu guarda!'],
+    policia_pegou: ['Pegaram o {alvo}! Documento da moto e CNH na mão!', 'Encosta, {alvo}! Abordagem policial no meio da viagem, que vergonha!', 'A polícia parou o {alvo}! Vai explicar a pressa pro guarda!', 'Kkkk o {alvo} tomou enquadro! Mão no capacete!'],
+    policia_fugiu: ['O {alvo} despistou a viatura! Polícia desistiu!', 'Sumiu na poeira! A viatura não alcançou o {alvo}!', 'O {alvo} escapou da polícia! Agora anda direito, hein!']
   };
   // falas SOBRE cada membro (quando ele é o alvo)
   const SOBRE = {

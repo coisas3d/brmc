@@ -6,6 +6,7 @@ window.INFO = (function () {
 
   // ===== HISTÓRICO DE VERSÕES (a primeira da lista é a versão atual do jogo) =====
   const VERSOES = [
+    ['6.5', ['Perseguição policial: passou no radar mais de 40% acima do limite, uma viatura com sirene sai atrás de você.', 'Fuja abrindo 220 m de distância ou aguentando 35 segundos. Se a polícia alcançar, é abordagem: +10 s no tempo e a moto fica parada até o guarda liberar.', 'Giroflex nas bordas da tela, distância da viatura no painel e falas novas da turma no rádio.']],
     ['6.4', ['Novo botão 📲 INSTALAR na tela inicial: o jogo vira um app no celular, com o nome "Black Rock MC - The Game", sem precisar da tag NFC.', 'Passo a passo de instalação para Android e iPhone.']],
     ['6.3', ['O jogo ganhou endereço próprio: coisas3d.github.io/brmc (o endereço antigo das tags NFC continua funcionando e redireciona para cá).', 'Atualizações do jogo agora vão para o ar bem mais rápido.']],
     ['6.2', ['Quem joga sempre usa a velocidade máxima da moto (os 92% dos Rôias valem só para os pilotos do jogo).', 'Sorteio do pedágio saiu do meio da tela: agora aparece no cantinho esquerdo, abaixo do aviso de radar.']],
@@ -72,6 +73,12 @@ window.INFO = (function () {
       'Antes de cada radar aparecem <b>3 placas</b> com a velocidade máxima, e o ícone de radar mostra a distância no painel.',
       'Passou acima do limite: <b>flash</b> e multa somada ao seu tempo, conforme a gravidade: até 20% acima <b>+3 s</b> (média), até 50% acima <b>+7 s</b> (grave), mais de 50% acima <b>+15 s</b> (gravíssima).',
       'Os McNamaras às vezes ignoram a placa… e pagam por isso.'
+    ])) +
+    sec('🚨 Perseguição policial', lista([
+      'Passou no radar <b>mais de 40% acima do limite</b>? Além da multa, uma <b>viatura</b> sai atrás de você com a sirene ligada.',
+      'O painel mostra a distância da polícia e as bordas da tela piscam em vermelho e azul.',
+      'Para <b>fugir</b>: abra <b>220 m</b> de distância ou aguente <b>35 segundos</b> sem ser alcançado.',
+      'Se a polícia alcançar (ou você cair ou parar), é <b>abordagem</b>: <b>+10 s</b> no tempo e a moto fica parada até o guarda liberar.'
     ])) +
     sec('📯 Buzina', lista([
       'Toque rápido = "bi". Segure para buzinar mais tempo.',

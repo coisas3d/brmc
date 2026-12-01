@@ -92,7 +92,7 @@ window.SOM = (function () {
     S.vento.g.gain.setTargetAtTime(Math.pow(vel, 2) * 0.12, t, 0.2); S.vento.fl.frequency.setTargetAtTime(400 + vel * 900, t, 0.2);
     S.cascalho.g.gain.setTargetAtTime(terra ? 0.18 * Math.min(1, vel * 2) : 0, t, 0.08);
   };
-  S.silenciar = function () { if (!S.ac) return; const t = S.ac.currentTime; S.motores.forEach(m => m.g.gain.setTargetAtTime(0, t, 0.05)); S.ambiente(0, false); S.chuva(0); };
+  S.silenciar = function () { if (!S.ac) return; const t = S.ac.currentTime; S.motores.forEach(m => m.g.gain.setTargetAtTime(0, t, 0.05)); S.ambiente(0, false); S.chuva(0); S.sirene(0); };
   S.chuva = function (i) { if (!S.ac) return; S.chuvaL.g.gain.setTargetAtTime(i * 0.16, S.ac.currentTime, 0.4); };
 
   // ------------------------------------------------------------ efeitos
@@ -171,6 +171,23 @@ window.SOM = (function () {
   S.buzinaToque = (grave, dur, vol) => { if (!S.ac) return; const b = criarBuzina(grave, vol); setTimeout(() => pararBuzina(b), (dur || 0.25) * 1000); };
   S.flash = () => { tom(2400, 0.04, 'square', 0.12); ruido(0.12, 'highpass', 6000, 0.25); setTimeout(() => tom(1800, 0.05, 'sine', 0.1), 60); };
   S.multa = () => { [784, 659, 523].forEach((f, i) => setTimeout(() => tom(f, 0.14, 'square', 0.1), i * 120)); };
+  // sirene da viatura (contínua): vol 0 = desligada | sobe e desce de tom (wail) e chega mais forte quando a polícia está perto
+  let sir = null;
+  S.sirene = (vol) => {
+    if (!S.ac) return; const ac = S.ac, t = ac.currentTime;
+    if (!sir) {
+      if (!(vol > 0)) return;
+      const o = ac.createOscillator(), o2 = ac.createOscillator(), lfo = ac.createOscillator(), lg = ac.createGain(), lp = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = 'sawtooth'; o2.type = 'square'; o.frequency.value = 950; o2.frequency.value = 952;
+      lfo.type = 'triangle'; lfo.frequency.value = 0.55; lg.gain.value = 380; lfo.connect(lg); lg.connect(o.frequency); lg.connect(o2.frequency);
+      lp.type = 'lowpass'; lp.frequency.value = 2400; lp.Q.value = 1.2; g.gain.value = 0;
+      o.connect(lp); o2.connect(lp); lp.connect(g); g.connect(S.fx); o.start(); o2.start(); lfo.start();
+      sir = { g, o, o2, lfo, lp };
+    }
+    const v = Math.max(0, Math.min(1, vol || 0));
+    sir.g.gain.setTargetAtTime(v * 0.07, t, 0.12); sir.lp.frequency.setTargetAtTime(1200 + 1600 * v, t, 0.2);
+    if (v <= 0) { const s = sir; sir = null; setTimeout(() => { try { s.o.stop(); s.o2.stop(); s.lfo.stop(); } catch (e) {} }, 800); }
+  };
   S.trovao = () => { ruido(2.6, 'lowpass', 160, 0.9, null, null, 0.7); setTimeout(() => ruido(1.8, 'lowpass', 260, 0.5), 200); };
   S.conquista = () => { [659, 784, 988, 1319].forEach((f, i) => setTimeout(() => tom(f, 0.22, 'square', 0.1), i * 90)); };
   S.chegada = () => { [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => tom(f, 0.4, 'square', 0.14), i * 140)); };

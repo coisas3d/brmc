@@ -669,6 +669,8 @@ function atualizarCorredor(c, dt) {
     return;
   }
   if (c.humano >= 0 && !c.auto) inp = entrada[c.humano]; else inp = pilotoIA(c, seg);
+  const abordado = c.pol && c.pol.fase === 'abordagem';
+  if (abordado) inp = { freio: true };   // abordagem policial: moto parada até o guarda liberar
   if (c.crash > 0) {
     c.crash -= dt; inp = {};
     if (c.crash > 0.7) { c.giro += dt * 14; c.v = Math.max(0, c.v - c.max * 1.3 * dt); } else { c.giro = 0; c.v = 0; c.lean = 0; }
@@ -734,7 +736,7 @@ function atualizarCorredor(c, dt) {
   // ---- combustível
   c.comb = Math.max(0, c.comb - dist * CONS() * c.consumo * (c.gas ? 1 : 0.35));
   if (!noPosto) c.postoLivre = true;
-  if (noPosto && c.postoLivre && c.x > 1.1 && c.v < 22 * KMH && c.comb < 98 && !c.fim && c.crash <= 0 && ((c.humano >= 0 && !c.auto) || c.ia.encher)) {
+  if (noPosto && c.postoLivre && !abordado && c.x > 1.1 && c.v < 22 * KMH && c.comb < 98 && !c.fim && c.crash <= 0 && ((c.humano >= 0 && !c.auto) || c.ia.encher)) {
     c.abast = { t: 0, ini: c.comb }; c.v = 0; c.abastecidas++;
     if (c.humano >= 0 && !demo) { SOM.bomba(true); falarSobre('abastecendo', c); }
   }
@@ -748,7 +750,11 @@ function atualizarCorredor(c, dt) {
   c.suspV += (-c.susp * 120 - c.suspV * 9) * dt; c.susp = clamp(c.susp + c.suspV * dt, -6, 6);
   // ---- radar
   c.multaT = Math.max(0, c.multaT - dt); c.tomboT = Math.max(0, (c.tomboT || 0) - dt); c.buzT = Math.max(0, c.buzT - dt);
-  for (const R of RADARES) if (!c.radarOk[R.k] && c.z < R.z && c.z + dist >= R.z) { c.radarOk[R.k] = true; if (c.v / KMH > R.lim + 7 && c.crash <= 0 && !c.fim) multar(c, R); }
+  for (const R of RADARES) if (!c.radarOk[R.k] && c.z < R.z && c.z + dist >= R.z) {
+    c.radarOk[R.k] = true;
+    if (c.v / KMH > R.lim + 7 && c.crash <= 0 && !c.fim) { multar(c, R); if (c.humano >= 0 && !c.auto && !demo && !c.pol && c.v / KMH > R.lim * POL.excesso) iniciarPerseguicao(c); }
+  }
+  atualizarPolicia(c, dt);
   c.z += dist;
   c.bg = (c.bg + 0.0011 * seg.curva * dist / SEG + 10) % 1;
   // câmera acompanha com atraso (sensação de peso)
@@ -765,6 +771,91 @@ function multar(c, R) {
   if (demo) return;
   if (c.humano >= 0) { SOM.flash(); setTimeout(SOM.multa, 250); flashT[c.humano] = 0.4; if (navigator.vibrate && guardar.ler('vibrar', true)) navigator.vibrate([30, 30, 30]); }
   if (c.humano >= 0 || Math.random() < 0.6) { radio.cd = 0; falarSobre('multa', c); }
+}
+// ============================================================ PERSEGUIÇÃO POLICIAL (v6.5)
+// quem joga e passa no radar mais de 40% acima do limite ganha uma viatura na cola: fuja (abra 220 m ou aguente 35 s) ou é abordado (+10 s e parado)
+const POL = { excesso: 1.4, inicio: 2600, fuga: 8800, desiste: 35, pena: 10, parada: 6, pega: 140 }, FASES_POL = ['segue', 'abordagem', 'sai'];
+const polMetros = d => Math.max(0, Math.round(d / SEG * 5 / 10) * 10);   // escala das placas: 1 segmento = 5 m
+function spritePolicia() {   // viatura genérica: carro branco com giroflex vermelho e azul no teto
+  return memo('policia', () => {
+    const b = pintarChave(IMG.car_rear, [236, 238, 242]), [c, g] = A.mk(b.width, b.height + 8);
+    g.drawImage(b, 0, 8);
+    const w = Math.round(b.width * 0.42), x = Math.round((b.width - w) / 2), m = Math.floor(w / 2);
+    g.fillStyle = '#1a1a1e'; g.fillRect(x - 1, 2, w + 2, 7);
+    g.fillStyle = '#d81e1e'; g.fillRect(x, 3, m - 1, 5); g.fillStyle = '#1e5ad8'; g.fillRect(x + m + 1, 3, w - m - 1, 5);
+    return c;
+  });
+}
+function iniciarPerseguicao(c) {
+  c.pol = { fase: 'segue', z: c.z - POL.inicio, x: c.x, v: c.v, t: 0 };
+  if (demo) return;
+  if (navigator.vibrate && guardar.ler('vibrar', true)) setTimeout(() => navigator.vibrate([80, 60, 80, 60, 80]), 700);
+  setTimeout(() => { radio.cd = 0; falarSobre('policia', c); }, 1200);
+}
+function abordar(c) {
+  const P = c.pol; P.fase = 'abordagem'; P.t = 0; P.dz0 = P.z - c.z; P.x0 = P.x;
+  c.penal += POL.pena; c.abordagens = (c.abordagens || 0) + 1;
+  if (demo) return;
+  SOM.alerta(); if (navigator.vibrate && guardar.ler('vibrar', true)) navigator.vibrate([120, 60, 120]);
+  radio.cd = 0; falarSobre('policia_pegou', c);
+}
+function atualizarPolicia(c, dt) {
+  const P = c.pol; if (!P) return;
+  if (c.fim) { c.pol = null; return; }
+  P.t += dt;
+  if (P.fase === 'segue') {
+    P.v = Math.min(c.max * 0.95, P.v + 32 * KMH * dt);   // a viatura anda quase o máximo da sua moto e não liga para curva nem trânsito
+    P.z = Math.min(P.z + P.v * dt, c.z - 60);           // não atravessa a moto (caída, parada no posto ou na cancela)
+    P.x += (c.x - P.x) * Math.min(1, dt * 2);
+    const d = c.z - P.z;
+    if (d > POL.fuga || P.t > POL.desiste) { c.pol = null; c.fugas = (c.fugas || 0) + 1; if (!demo) { radio.cd = 0; falarSobre('policia_fugiu', c); } return; }
+    if (d < POL.pega && !c.abast) abordar(c);
+  } else if (P.fase === 'abordagem') {
+    // a viatura passa pela esquerda, entra na frente da moto e para
+    const e = easeInOut(0, 1, clamp(P.t / 1.8, 0, 1));
+    const fx = c.x > -0.2 ? c.x - 0.5 : c.x + 0.5;   // para um pouco ao lado, para a moto não esconder a viatura
+    P.z = c.z + lerp(P.dz0, 800, e); P.x = lerp(P.x0, clamp(fx, -0.8, 1.0), e) - Math.sin(e * Math.PI) * 0.75; P.v = c.v;
+    if (P.t > POL.parada) { P.fase = 'sai'; P.t = 0; P.v = 0; }
+  } else {
+    P.v = Math.min(220 * KMH, P.v + 40 * KMH * dt); P.z += P.v * dt;
+    if (P.z - c.z > 30000 || P.t > 10) c.pol = null;
+  }
+}
+// sirene: só para quem está jogando neste aparelho
+function sirenePolicia() {
+  let vol = 0;
+  const locais = CLIENTE ? [meuFoco()] : humanos.filter(h => !p2Remoto() || h.humano === 0);
+  for (const h of locais) {
+    const P = h && h.pol; if (!P || h.fim) continue;
+    const d = Math.abs(h.z - P.z);
+    vol = Math.max(vol, P.fase === 'sai' ? clamp(1 - d / 8000, 0, 1) * 0.6 : P.fase === 'abordagem' ? (P.t < 2.5 ? 0.75 : 0.25) : 0.3 + 0.7 * clamp(1 - d / POL.fuga, 0, 1));
+  }
+  SOM.sirene(vol);
+}
+function hudPolicia(v, c, dois) {
+  const P = c.pol; if (!P || c.fim) return;
+  const cx = v.x + v.w / 2, f = Math.floor(tempoReal * 5) % 2, y = v.y + v.h * 0.42 + (c.multaT > 0 || c.tomboT > 0 ? (dois ? 16 : 24) : 0);
+  if (P.fase !== 'sai') {   // giroflex batendo nas bordas da tela
+    const d = P.fase === 'segue' ? c.z - P.z : 0, perto = P.fase === 'segue' ? clamp(1 - d / POL.fuga, 0, 1) : 1, lw = (dois ? 18 : 34) * (0.6 + 0.4 * perto);
+    ctx.save(); ctx.globalAlpha = 0.25 + 0.5 * perto;
+    for (const [x0, x1, cor] of [[v.x, v.x + lw, f ? '255,30,30' : '30,90,255'], [v.x + v.w, v.x + v.w - lw, f ? '30,90,255' : '255,30,30']]) {
+      const gr = ctx.createLinearGradient(x0, 0, x1, 0); gr.addColorStop(0, 'rgba(' + cor + ',0.9)'); gr.addColorStop(1, 'rgba(' + cor + ',0)');
+      ctx.fillStyle = gr; ctx.fillRect(Math.min(x0, x1), v.y, lw, v.h);
+    }
+    ctx.restore();
+  }
+  if (P.fase === 'segue') {
+    const d = c.z - P.z, w = dois ? 120 : 190, h = dois ? 26 : 36, x = cx - w / 2;
+    ctx.fillStyle = 'rgba(6,8,12,0.85)'; ctx.fillRect(x, y - 4, w, h); ctx.strokeStyle = f ? '#ff2a2a' : '#2a6aff'; ctx.lineWidth = 2; ctx.strokeRect(x + 1, y - 3, w - 2, h - 2);
+    txt('POLÍCIA A ' + polMetros(d) + ' M', cx, y + 1, f ? '#ff5a4a' : '#7aa8ff', 8, 'c', false, w - 10);
+    const bw = w - 16, pr = clamp((d - POL.pega) / (POL.fuga - POL.pega), 0, 1);
+    ctx.fillStyle = '#2a2c32'; ctx.fillRect(x + 8, y + (dois ? 12 : 14), bw, dois ? 3 : 4);
+    ctx.fillStyle = pr > 0.6 ? '#4ef03a' : pr > 0.3 ? '#ffd23a' : '#ff3a2a'; ctx.fillRect(x + 8, y + (dois ? 12 : 14), bw * pr, dois ? 3 : 4);
+    if (!dois) txt(P.t > POL.desiste - 8 ? 'AGUENTA! ' + Math.ceil(POL.desiste - P.t) + ' S' : 'FUJA! ABRA ' + polMetros(POL.fuga) + ' M', cx, y + 21, '#fff', 8, 'c', false, w - 10);
+  } else if (P.fase === 'abordagem') {
+    msg('ABORDAGEM POLICIAL! +' + POL.pena + ' S', cx, y, '#ff5a4a', dois ? 8 : 16);
+    txt(P.t < 2 ? 'ENCOSTA A MOTO!' : 'CNH E DOCUMENTO, POR FAVOR... ' + Math.max(1, Math.ceil(POL.parada - P.t)), cx, y + (dois ? 16 : 30), '#ffd23a', 8, 'c');
+  } else if (P.t < 1.6) msg('LIBERADO! ACELERA!', cx, y, '#4ef03a', dois ? 8 : 16);
 }
 // volume de um som do mundo conforme a distância até o jogador local mais próximo (0 = longe)
 function volPerto(z) { let d = 1e9; for (const h of humanos) if (!h.auto || demo) d = Math.min(d, Math.abs(h.z - z)); if (demo) return 0; return clamp(1 - d / 4500, 0, 1); }
@@ -948,7 +1039,7 @@ function atualizarCorrida(dt) {
     if (demo || pausado) SOM.silenciar();
     else {
       humanos.forEach((h, j) => SOM.motor(j, h.abast ? 0.12 : h.rpm, h.gas, j === 0 ? 1 : p2Remoto() ? 0 : 0.55, h.def.motor));
-      const h0 = humanos[0]; SOM.ambiente(h0.v / h0.max, h0.fora); SOM.chuva && SOM.chuva(chuvaEm(h0.z));
+      const h0 = humanos[0]; SOM.ambiente(h0.v / h0.max, h0.fora); SOM.chuva && SOM.chuva(chuvaEm(h0.z)); sirenePolicia();
     }
   }
 }
@@ -1191,6 +1282,7 @@ function renderVista(vi, v, foco, idx) {
   const add = (z, o) => { const i = Math.floor(z / SEG) - base.i; if (i > 0 && i < lim) { let l = porSeg.get(i); if (!l) porSeg.set(i, l = []); l.push(o); } };
   for (const t of trafego) add(t.z, { t });
   for (const c of corredores) if (c !== foco) add(c.z, { c });
+  for (const c of corredores) if (c.pol && !c.fim) add(c.pol.z, { t: { z: c.pol.z, x: c.pol.x, img: spritePolicia(), policia: true, freio: c.pol.fase === 'abordagem' ? 1 : 0, oposto: false, pisca: 0, alvoX: c.pol.x } });
   if (FANT && !demo && foco.humano === 0 && contagem <= 0) add(fantasmaEm(tempoCorrida).z, { c: fantasmaEm(tempoCorrida) });
   const tarde = PAL.tarde;
   for (let n = lim - 1; n > 0; n--) {
@@ -1231,6 +1323,10 @@ function renderVista(vi, v, foco, idx) {
         if (o.t) {
           desenharSprite(g, obj.img, sc, k, px, py, -0.5, a.clip, 1);
           if (py - dh * 0.4 > a.clip) continue;
+          if (obj.policia && py - dh * 0.9 < a.clip) {   // giroflex piscando
+            const f = Math.floor(tempoReal * 6) % 2, r = Math.max(3, dw * 0.2);
+            luz(g, px - dw * 0.11, py - dh * 0.92, r, 'rgba(255,30,30,A)', f ? 0.95 : 0.2); luz(g, px + dw * 0.11, py - dh * 0.92, r, 'rgba(40,100,255,A)', f ? 0.2 : 0.95);
+          }
           if (!obj.oposto && (obj.freio || tarde > 0.4)) { const al = obj.freio ? 0.8 : 0.4; luz(g, px - dw * 0.4, py - dh * 0.35, dw * 0.18, 'rgba(255,40,30,A)', al); luz(g, px + dw * 0.4, py - dh * 0.35, dw * 0.18, 'rgba(255,40,30,A)', al); }
           if (obj.oposto && tarde > 0.3) { luz(g, px - dw * 0.35, py - dh * 0.3, dw * 0.3, 'rgba(255,240,200,A)', tarde * 0.7); luz(g, px + dw * 0.35, py - dh * 0.3, dw * 0.3, 'rgba(255,240,200,A)', tarde * 0.7); }
           if (obj.pisca > 0 && Math.floor(tempoReal * 4) % 2) luz(g, px + (obj.alvoX < obj.x ? -1 : 1) * dw * 0.45, py - dh * 0.4, dw * 0.12, 'rgba(255,170,30,A)', 0.9);
@@ -1425,6 +1521,7 @@ function hud(v, c, idx) {
   hudCidade(v, c);
   if (c.multaT > 0 && c.multaInfo) { const mp = multaPena(c.multaInfo[0], c.multaInfo[1]); msg('MULTA ' + mp[1] + '! ' + c.multaInfo[0] + ' KM/H NUMA ' + c.multaInfo[1] + ' • +' + mp[0] + ' S', cx, v.y + v.h * 0.42, '#ff5a4a', 8); }
   else if (c.tomboT > 0) msg('TOMBO! +' + PENA_TOMBO + ' S NO TEMPO', cx, v.y + v.h * 0.42, '#ff9a3a', 8);
+  hudPolicia(v, c, dois);
   if (contagem > 0) {
     const n = Math.ceil(contagem);
     if (n <= 3) { const esc = 1 + (contagem % 1) * 0.6; ctx.save(); ctx.translate(cx, cy); ctx.scale(esc, esc); txt(String(n), 0, -T, '#ffd23a', T * 2, 'c'); ctx.restore(); }
@@ -2260,7 +2357,8 @@ function enviarEstado() {
   const foco = humanos[1] || humanos[0]; if (!foco) return;
   const c = corredores.map(c => [Math.round(c.z), Math.round(c.x * 1000), Math.round(c.v), Math.round(c.lean * 1000), Math.round(c.crash * 100), Math.round(c.giro * 100), c.abast ? 1 : 0,
     Math.round(c.comb * 10), Math.round(c.rpm * 1000), c.marcha, c.gas, c.freando ? 1 : 0, c.fora ? 1 : 0, c.fim ? 1 : 0, c.tempo == null ? -1 : Math.round(c.tempo * 100),
-    c.penal, c.multas, c.batidas || 0, Math.round(c.susp * 10), Math.round(c.roll * 10000), c.vacuo ? 1 : 0, c.abast ? Math.round(c.abast.t * 100) : 0, c.abriu > 0 ? 1 : 0, c.multaInfo ? c.multaInfo[1] : 0]);
+    c.penal, c.multas, c.batidas || 0, Math.round(c.susp * 10), Math.round(c.roll * 10000), c.vacuo ? 1 : 0, c.abast ? Math.round(c.abast.t * 100) : 0, c.abriu > 0 ? 1 : 0, c.multaInfo ? c.multaInfo[1] : 0,
+    c.pol ? FASES_POL.indexOf(c.pol.fase) + 1 : 0, c.pol ? Math.round(c.pol.z) : 0, c.pol ? Math.round(c.pol.x * 1000) : 0, c.pol ? Math.round(c.pol.t * 10) : 0]);
   const tr = [];
   trafego.forEach((v, i) => { if (v.z > foco.z - 5000 && v.z < foco.z + 48000) tr.push(i, Math.round(v.z), Math.round(v.x * 1000), Math.round(v.v), v.pisca > 0 ? (v.alvoX < v.x ? 1 : 2) : 0, v.freio ? 1 : 0, v.xinga > 0 ? v.xingaI + 1 : 0); });
   enviarP2({ t: 's', tc: Math.round(tempoCorrida * 100), ct: Math.round(contagem * 100), pz: pausado ? 1 : 0, rl: Math.round(relampago * 100), c, tr,
@@ -2357,7 +2455,10 @@ function aplicarEstado(m) {
     c.penal = a[15]; c.multas = a[16]; c.batidas = a[17]; c.susp = a[18] / 10; c.roll = a[19] / 10000; c.vacuo = !!a[20]; c.abriu = a[22] ? 1 : 0;
     if (a[6]) { if (!c.abast) c.abast = { t: 0, ini: c.comb }; c.abast.t = a[21] / 100; } else c.abast = null;
     if (cliPrimeiro) { c.z = c.zRec; c.x = c.xRec; c.cx = c.x * ROAD; }
+    const pf = a[24], faseAntes = c.pol && c.pol.fase;   // perseguição policial
+    if (pf) { c.pol = c.pol || {}; c.pol.fase = FASES_POL[pf - 1]; c.pol.z = a[25]; c.pol.x = a[26] / 1000; c.pol.t = a[27] / 10; } else c.pol = null;
     if (c !== eu) return;
+    if (c.pol && c.pol.fase === 'abordagem' && faseAntes !== 'abordagem') { SOM.alerta(); if (navigator.vibrate && guardar.ler('vibrar', true)) navigator.vibrate([120, 60, 120]); }
     if (c.crash > 0 && antes.crash <= 0) { SOM.batida(); tremor[c.humano] = 0.5; for (let k = 0; k < 26; k++) emitir(c.humano, 'faisca'); if (navigator.vibrate && guardar.ler('vibrar', true)) navigator.vibrate([60, 40, 120]); }
     if (c.batidas > antes.batidas) c.tomboT = 2.4;
     if (c.multas > antes.multas) { SOM.flash(); setTimeout(SOM.multa, 250); flashT[c.humano] = 0.4; c.multaT = 2.6; c.multaInfo = [Math.round(c.v / KMH), a[23]]; }
@@ -2419,7 +2520,7 @@ function telaCorridaCliente() {
       if (apertou(0, 'buzina') && h.humano === 1) SOM.buzinaOn(h.def.motor === 'boxer'); if (!entrada[0].buzina && anterior[0].buzina) SOM.buzinaOff();
       if (SOM.ac) {
         if (pausado || h.humano !== 1) SOM.silenciar();
-        else { SOM.motor(0, h.abast ? 0.12 : h.rpm, h.gas, 1, h.def.motor); SOM.ambiente(h.v / h.max, h.fora); SOM.chuva(chuvaEm(h.z));
+        else { SOM.motor(0, h.abast ? 0.12 : h.rpm, h.gas, 1, h.def.motor); SOM.ambiente(h.v / h.max, h.fora); SOM.chuva(chuvaEm(h.z)); sirenePolicia();
           const sz = segEm(h.z + 40 * SEG); SOM.estiloMusica(sz.zona === 'serra' ? 'serra' : sz.tipo === 'D' ? 'pista' : 'simples'); }
       }
     },
