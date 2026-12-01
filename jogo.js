@@ -2616,7 +2616,15 @@ function iniciar() {
   Promise.all([carregar(p => car.setProg(p)), fonte]).then(() => { gerarArte(); montarViagem(VIAGENS[0]); irPara(CLIENTE ? telaEspera() : SOM.ac ? telaTitulo() : telaAbertura()); if (CLIENTE) { cliPronto = true; enviarHost({ t: 'pronto' }); } });
 }
 // modo offline: guarda o jogo no aparelho (funciona sem internet depois da 1ª visita)
-if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
+// versão nova publicada: o service worker novo assume e, se ainda estiver na abertura ou na tela inicial, recarrega sozinho (nunca no meio da corrida)
+if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => {
+  const tinha = !!navigator.serviceWorker.controller; let recarregou = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!tinha || recarregou || CLIENTE || (window.INFO && INFO.aberto() && !document.getElementById('aviso').classList.contains('on'))) return;
+    if (!estado || ['carregando', 'abertura', 'titulo'].indexOf(estado.nome) >= 0) { recarregou = true; location.reload(); }
+  });
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+});
 window.BRMC = { simular(s) { for (let i = 0; i < s * 60; i++) { juntarEntrada(); estado.update(STEP); guardarAnterior(); } }, get estado() { return estado; }, get trafego() { return trafego; }, get entradas() { return entrada; }, get cidades() { return CIDADES; }, buzinar(c) { buzinar(c); }, get corredores() { return corredores; },
   get humanos() { return humanos; }, get tempo() { return tempoCorrida; }, get radio() { return radio; }, get postos() { return POSTOS; }, get pedagios() { return PEDAGIOS; }, get radares() { return RADARES; }, get clima() { return CLIMA; }, set clima(c) { CLIMA = c; }, get modo() { return MODO; }, modoJogo: m => iniciarModo(m), cartao: () => gerarCartao(humanos[0], 1, 'TESTE').then(b => new Promise(ok => { const r = new FileReader(); r.onload = () => ok(r.result); r.readAsDataURL(b); })), buzinar: () => buzinar(humanos[0]), get trafego() { return trafego; }, get entrada() { return entrada; }, get viagem() { return VIAGEM; }, desenharAvisos, dist: () => [DIST, START_I * SEG, FIM_Z, CONS()], entrada: fontes };
 iniciar();
