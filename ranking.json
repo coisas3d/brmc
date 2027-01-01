@@ -1,6 +1,6 @@
 {
  "temporada": 2,
- "atualizado": "2027-01-01T21:26:53.376Z",
+ "atualizado": "2027-01-01T21:32:03.706Z",
  "viagem": [
   {
    "n": "YBEMMM GY",
@@ -64,6 +64,13 @@
    "n": "BENICIOMNM",
    "p": "jellison",
    "t": 92.6,
+   "m": 2,
+   "d": "2027-01-01"
+  },
+  {
+   "n": "BENICI",
+   "p": "jellison",
+   "t": 96.7,
    "m": 2,
    "d": "2027-01-01"
   },
